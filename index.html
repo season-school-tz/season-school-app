@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Season Pre and Primary School - Management System</title>
+  <style>
+    :root { --bg:#f4f6f9; --card:#fff; --primary:#0f766e; --text:#0f172a; --muted:#64748b; --border:#cbd5e1; --err:#b91c1c; --ok:#15803d; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
+    aside { width: 235px; background: #0f172a; color: #fff; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+    aside h2 { font-size: 15px; margin: 0 0 10px; line-height: 1.3; }
+    aside button { background: transparent; color: #cbd5e1; border: 0; text-align: left; padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+    aside button.active, aside button:hover { background: var(--primary); color: #fff; }
+    main { flex: 1; padding: 24px; max-width: 1220px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .btn { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn.sm { padding: 6px 10px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: left; }
+    .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: none; }
+    .status.ok { display: block; background: #dcfce7; color: var(--ok); }
+    .status.err { display: block; background: #fee2e2; color: var(--err); }
+    .hidden { display: none; }
+
+    #printOverlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+    #printOverlay.open { display: flex; }
+    #printSheet { background: #fff; width: 100%; max-width: 760px; border-radius: 12px; padding: 24px; max-height: 90vh; overflow: auto; }
+    .receipt-head { border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 14px; }
+    .receipt-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #cbd5e1; font-size: 14px; }
+
+    @media print {
+      body > aside, body > main, #printOverlay .no-print { display: none !important; }
+      #printOverlay { position: static; background: none; display: block !important; padding: 0; }
+      #printSheet { box-shadow: none; border: 0; max-width: 100%; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <h2>SEASON PRE &amp; PRIMARY SCHOOL</h2>
+    <button class="active" data-tab="students">Students</button>
+    <button data-tab="payments">Payments</button>
+    <button data-tab="settings">Settings &amp; Sync</button>
+    <button id="exportCsvBtn">Export CSV Backup</button>
+  </aside>
+
+  <main>
+    <section id="tab-students" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <h3 style="margin:0;">Students Ledger (Per-Student Debit / Credit / Balance)</h3>
+        <button class="btn sm" id="printStudentsBtn">Print Ledger</button>
+      </div>
+      <div class="grid" style="margin-top:12px;">
+        <div><label>Admission Number</label><input id="admNo" placeholder="SPS-2026-001" /></div>
+        <div><label>Student Full Name</label><input id="stuName" placeholder="Amina Juma" /></div>
+        <div><label>Class</label><input id="stuClass" placeholder="Standard 1" /></div>
+        <div><label>Total Debit (Fees/Charges)</label><input id="stuDebit" type="number" value="0" min="0" /></div>
+        <div><label>Total Credit (Paid So Far)</label><input id="stuCredit" type="number" value="0" min="0" /></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="saveStudentBtn">Save / Update Student</button>
+        <button class="btn" id="clearStudentBtn">Clear Form</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Adm No</th><th>Student Name</th><th>Class</th>
+            <th>Debit</th><th>Credit</th><th>Balance</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="studentsBody"></tbody>
+      </table>
+    </section>
+
+    <section id="tab-payments" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <h3 style="margin:0;">Record Payment (Updates Student Credit &amp; Balance)</h3>
+        <button class="btn sm" id="printPaymentsBtn">Print Payments Report</button>
+      </div>
+      <div class="grid" style="margin-top:12px;">
+        <div>
+          <label>Select Student (Name &amp; Adm No)</label>
+          <select id="payStudentSelect"></select>
+        </div>
+        <div><label>Admission Number</label><input id="payAdm" placeholder="SPS-2026-001" /></div>
+        <div><label>Student Name</label><input id="payName" placeholder="Amina Juma" /></div>
+        <div><label>Category</label>
+          <select id="payCat">
+            <option>School Fees</option><option>Stationery</option><option>Uniforms</option><option>Transport</option>
+          </select>
+        </div>
+        <div><label>Amount Paid (Credit)</label><input id="payAmt" type="number" value="0" min="0" /></div>
+        <div><label>Term</label><input id="payTerm" value="Term 1" /></div>
+      </div>
+      <div id="payStudentSummary" style="margin-top:10px; font-size:13px; color:#334155;"></div>
+      <div class="actions">
+        <button class="btn primary" id="addPaymentBtn">Save Payment &amp; Print Receipt</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Receipt</th><th>Adm No</th><th>Student Name</th><th>Category</th>
+            <th>Debit</th><th>Credit (Paid)</th><th>Balance</th><th>Term</th><th>Receipt</th>
+          </tr>
+        </thead>
+        <tbody id="paymentsBody"></tbody>
+      </table>
+    </section>
+
+    <section id="tab-settings" class="card hidden">
+      <h3>Google Sheets Database Connection</h3>
+      <div class="grid">
+        <div><label>School Name</label><input id="schoolName" value="SEASON PRE AND PRIMARY SCHOOL" /></div>
+        <div><label>School Email</label><input id="schoolEmail" placeholder="school@gmail.com" /></div>
+        <div><label>Google Spreadsheet ID</label><input id="spreadsheetId" placeholder="Paste ID between /d/ and /edit" /></div>
+        <div><label>Apps Script Web App URL (/exec)</label><input id="scriptUrl" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+        <div><label>Current Academic Year</label><input id="academicYear" value="2026" /></div>
+        <div><label>Current Term</label><input id="currentTerm" value="Term 1" /></div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="saveSettingsBtn">Save Settings</button>
+        <button class="btn" id="testConnBtn">Test Connection</button>
+        <button class="btn primary" id="syncNowBtn">Synchronize Now</button>
+      </div>
+      <div id="syncStatus" class="status"></div>
+    </section>
+  </main>
+
+  <div id="printOverlay">
+    <div id="printSheet">
+      <div id="printContent"></div>
+      <div class="actions no-print" style="margin-top:18px;">
+        <button class="btn primary" onclick="window.print()">Print Now</button>
+        <button class="btn" id="closePrintBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'season_school_db_v3';
+    const defaultState = {
+      settings: {
+        schoolName: 'SEASON PRE AND PRIMARY SCHOOL',
+        schoolEmail: '',
+        spreadsheetId: '',
+        scriptUrl: '',
+        academicYear: '2026',
+        currentTerm: 'Term 1',
+        autoSync: true
+      },
+      collections: { Students: [], Payments: [], Classes: [], Users: [] }
+    };
+
+    let state = loadState();
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return {
+          ...defaultState,
+          ...parsed,
+          settings: { ...defaultState.settings, ...(parsed.settings || {}) },
+          collections: { ...defaultState.collections, ...(parsed.collections || {}) }
+        };
+      } catch { return structuredClone(defaultState); }
+    }
+    function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+    function cleanId(v) {
+      const m = String(v || '').trim().match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      return m ? m[1] : String(v || '').trim().replace(/^\/d\//, '').replace(/\/edit.*$/, '');
+    }
+    function fmt(n) { return Number(n || 0).toLocaleString(); }
+    function normAdm(v) { return String(v || '').trim().toUpperCase(); }
+
+    function showStatus(msg, ok = true) {
+      const el = document.getElementById('syncStatus');
+      el.textContent = msg;
+      el.className = 'status ' + (ok ? 'ok' : 'err');
+    }
+
+    document.querySelectorAll('aside button[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('aside button[data-tab]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['students', 'payments', 'settings'].forEach(t => {
+          document.getElementById('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab);
+        });
+        populateStudentSelect();
+      });
+    });
+
+    function recalculateAllStudents() {
+      const creditsByAdm = {};
+      state.collections.Payments.forEach(p => {
+        const k = normAdm(p['Admission Number']);
+        creditsByAdm[k] = (creditsByAdm[k] || 0) + Number(p['Amount Paid'] || 0);
+      });
+
+      state.collections.Students.forEach(st => {
+        const k = normAdm(st['Admission Number']);
+        const baseDebit = Number(st['Total Debit'] ?? st['School Fees'] ?? 0);
+        const manualCredit = Number(st['Base Credit'] || 0);
+        const paymentCredit = Number(creditsByAdm[k] || 0);
+        const totalCredit = manualCredit + paymentCredit;
+        st['Total Debit'] = baseDebit;
+        st['School Fees'] = baseDebit;
+        st['Total Credit'] = totalCredit;
+        st['Outstanding Balance'] = Math.max(0, baseDebit - totalCredit);
+      });
+    }
+
+    function populateStudentSelect() {
+      const prev = payStudentSelect.value;
+      const opts = ['<option value="">-- Choose Student --</option>'].concat(
+        state.collections.Students.map(st => {
+          const adm = st['Admission Number'] || '';
+          const name = st['Student Full Name'] || '';
+          const bal = fmt(st['Outstanding Balance']);
+          return `<option value="${adm}">${adm} — ${name} (Bal: ${bal})</option>`;
+        })
+      );
+      payStudentSelect.innerHTML = opts.join('');
+      if (prev) payStudentSelect.value = prev;
+      updatePaymentSummary();
+    }
+
+    function updatePaymentSummary() {
+      const adm = normAdm(payAdm.value || payStudentSelect.value);
+      const st = state.collections.Students.find(x => normAdm(x['Admission Number']) === adm);
+      if (!st) {
+        payStudentSummary.textContent = 'Select a student or enter Admission Number & Name to see Debit/Credit/Balance.';
+        return;
+      }
+      payStudentSummary.innerHTML =
+        `Student: <strong>${st['Student Full Name']}</strong> (${st['Class'] || '-'}) | ` +
+        `Debit: <strong>${fmt(st['Total Debit'])}</strong> | ` +
+        `Credit: <strong>${fmt(st['Total Credit'])}</strong> | ` +
+        `Balance: <strong>${fmt(st['Outstanding Balance'])}</strong>`;
+    }
+
+    payStudentSelect.addEventListener('change', () => {
+      const adm = normAdm(payStudentSelect.value);
+      const st = state.collections.Students.find(x => normAdm(x['Admission Number']) === adm);
+      if (st) {
+        payAdm.value = st['Admission Number'];
+        payName.value = st['Student Full Name'];
+      }
+      updatePaymentSummary();
+    });
+    payAdm.addEventListener('input', updatePaymentSummary);
+
+    function render() {
+      recalculateAllStudents();
+      const s = state.settings;
+      schoolName.value = s.schoolName || '';
+      schoolEmail.value = s.schoolEmail || '';
+      spreadsheetId.value = s.spreadsheetId || '';
+      scriptUrl.value = s.scriptUrl || '';
+      academicYear.value = s.academicYear || '2026';
+      currentTerm.value = s.currentTerm || 'Term 1';
+
+      studentsBody.innerHTML = state.collections.Students.map((st, i) => `
+        <tr>
+          <td>${st['Admission Number'] || ''}</td>
+          <td>${st['Student Full Name'] || ''}</td>
+          <td>${st['Class'] || ''}</td>
+          <td>${fmt(st['Total Debit'])}</td>
+          <td>${fmt(st['Total Credit'])}</td>
+          <td>${fmt(st['Outstanding Balance'])}</td>
+          <td><button class="btn sm" onclick="editStudent(${i})">Edit</button></td>
+        </tr>
+      `).join('');
+
+      paymentsBody.innerHTML = state.collections.Payments.map((p, idx) => `
+        <tr>
+          <td>${p['Receipt Number'] || ''}</td>
+          <td>${p['Admission Number'] || ''}</td>
+          <td>${p['Student Name'] || ''}</td>
+          <td>${p['Payment Category'] || ''}</td>
+          <td>${fmt(p['Total Debit'] ?? p['Previous Balance'])}</td>
+          <td>${fmt(p['Amount Paid'])}</td>
+          <td>${fmt(p['Remaining Balance'])}</td>
+          <td>${p['Term'] || ''}</td>
+          <td><button class="btn sm" onclick="openReceipt(${idx})">Print Receipt</button></td>
+        </tr>
+      `).join('');
+
+      populateStudentSelect();
+    }
+
+    function editStudent(idx) {
+      const st = state.collections.Students[idx];
+      if (!st) return;
+      admNo.value = st['Admission Number'] || '';
+      stuName.value = st['Student Full Name'] || '';
+      stuClass.value = st['Class'] || '';
+      stuDebit.value = Number(st['Total Debit'] || 0);
+      stuCredit.value = Number(st['Total Credit'] || 0);
+    }
+    window.editStudent = editStudent;
+
+    clearStudentBtn.addEventListener('click', () => {
+      admNo.value = ''; stuName.value = ''; stuClass.value = ''; stuDebit.value = 0; stuCredit.value = 0;
+    });
+
+    saveStudentBtn.addEventListener('click', async () => {
+      const adm = admNo.value.trim();
+      const name = stuName.value.trim();
+      if (!adm || !name) return alert('Enter Admission Number and Student Full Name.');
+      const debit = Number(stuDebit.value || 0);
+      const desiredCredit = Number(stuCredit.value || 0);
+      const key = normAdm(adm);
+
+      const paymentsSum = state.collections.Payments
+        .filter(p => normAdm(p['Admission Number']) === key)
+        .reduce((acc, p) => acc + Number(p['Amount Paid'] || 0), 0);
+
+      const existingIdx = state.collections.Students.findIndex(x => normAdm(x['Admission Number']) === key);
+      const baseCredit = Math.max(0, desiredCredit - paymentsSum);
+
+      const record = {
+        'Admission Number': adm,
+        'Student Full Name': name,
+        'Class': stuClass.value.trim(),
+        'Academic Year': state.settings.academicYear,
+        'School Fees': debit,
+        'Total Debit': debit,
+        'Base Credit': baseCredit,
+        'Total Credit': desiredCredit,
+        'Outstanding Balance': Math.max(0, debit - desiredCredit),
+        'Registration Date': existingIdx >= 0 ? state.collections.Students[existingIdx]['Registration Date'] : new Date().toISOString().slice(0, 10),
+        'Updated At': new Date().toISOString()
+      };
+
+      if (existingIdx >= 0) state.collections.Students[existingIdx] = record;
+      else state.collections.Students.push(record);
+
+      saveState(); render();
+      if (state.settings.autoSync && state.settings.scriptUrl) {
+        try { await callScript('sync', { collections: state.collections }); } catch (_) {}
+      }
+    });
+
+    addPaymentBtn.addEventListener('click', async () => {
+      const adm = payAdm.value.trim() || payStudentSelect.value.trim();
+      const amt = Number(payAmt.value || 0);
+      if (!adm || amt <= 0) return alert('Select/enter student and Amount Paid > 0.');
+
+      const key = normAdm(adm);
+      let st = state.collections.Students.find(x => normAdm(x['Admission Number']) === key);
+      const typedName = payName.value.trim();
+
+      if (!st) {
+        st = {
+          'Admission Number': adm,
+          'Student Full Name': typedName || adm,
+          'Class': '',
+          'Academic Year': state.settings.academicYear,
+          'School Fees': amt,
+          'Total Debit': amt,
+          'Base Credit': 0,
+          'Total Credit': 0,
+          'Outstanding Balance': amt,
+          'Registration Date': new Date().toISOString().slice(0, 10),
+          'Updated At': new Date().toISOString()
+        };
+        state.collections.Students.push(st);
+      } else if (typedName) {
+        st['Student Full Name'] = typedName;
+      }
+
+      const prevDebit = Number(st['Total Debit'] || 0);
+      const prevCredit = Number(st['Total Credit'] || 0);
+      const newCredit = prevCredit + amt;
+      const rem = Math.max(0, prevDebit - newCredit);
+
+      const receipt = 'RCP-' + Date.now();
+      const paymentRecord = {
+        'Receipt Number': receipt,
+        'Admission Number': st['Admission Number'],
+        'Student Name': st['Student Full Name'],
+        'Class': st['Class'] || '',
+        'Payment Category': payCat.value,
+        'Academic Year': state.settings.academicYear,
+        'Term': payTerm.value,
+        'Total Debit': prevDebit,
+        'Previous Balance': Math.max(0, prevDebit - prevCredit),
+        'Amount Paid': amt,
+        'Remaining Balance': rem,
+        'Payment Method': 'Cash',
+        'Payment Date': new Date().toISOString().slice(0, 10),
+        'Recorded By': 'Administrator',
+        'Created At': new Date().toISOString()
+      };
+
+      state.collections.Payments.push(paymentRecord);
+      saveState(); render();
+      openReceipt(state.collections.Payments.length - 1);
+
+      if (state.settings.autoSync && state.settings.scriptUrl) {
+        try { await callScript('sync', { collections: state.collections }); } catch (_) {}
+      }
+    });
+
+    function openReceipt(index) {
+      const p = state.collections.Payments[index];
+      if (!p) return;
+      printContent.innerHTML = `
+        <div class="receipt-head">
+          <h2 style="margin:0;">${state.settings.schoolName || 'SEASON PRE AND PRIMARY SCHOOL'}</h2>
+          <div style="font-size:12px; color:#64748b;">Official Payment Receipt • ${state.settings.schoolEmail || ''}</div>
+        </div>
+        <div class="receipt-row"><span>Receipt Number</span><strong>${p['Receipt Number']}</strong></div>
+        <div class="receipt-row"><span>Admission Number</span><strong>${p['Admission Number']}</strong></div>
+        <div class="receipt-row"><span>Student Name</span><strong>${p['Student Name'] || '-'}</strong></div>
+        <div class="receipt-row"><span>Class / Term</span><strong>${p['Class'] || '-'} / ${p['Term']}</strong></div>
+        <div class="receipt-row"><span>Category</span><strong>${p['Payment Category']}</strong></div>
+        <div class="receipt-row"><span>Total Debit</span><strong>${fmt(p['Total Debit'] ?? p['Previous Balance'])}</strong></div>
+        <div class="receipt-row"><span>Amount Paid (Credit)</span><strong>${fmt(p['Amount Paid'])}</strong></div>
+        <div class="receipt-row"><span>Remaining Balance</span><strong>${fmt(p['Remaining Balance'])}</strong></div>
+        <div class="receipt-row"><span>Date</span><strong>${p['Payment Date']}</strong></div>
+      `;
+      printOverlay.classList.add('open');
+    }
+    window.openReceipt = openReceipt;
+    closePrintBtn.addEventListener('click', () => printOverlay.classList.remove('open'));
+
+    printStudentsBtn.addEventListener('click', () => {
+      const rows = state.collections.Students.map(st =>
+        `<tr><td>${st['Admission Number']}</td><td>${st['Student Full Name']}</td><td>${st['Class']}</td><td>${fmt(st['Total Debit'])}</td><td>${fmt(st['Total Credit'])}</td><td>${fmt(st['Outstanding Balance'])}</td></tr>`
+      ).join('');
+      printContent.innerHTML = `
+        <div class="receipt-head">
+          <h2 style="margin:0;">${state.settings.schoolName} — Students Ledger</h2>
+          <div style="font-size:12px; color:#64748b;">Year: ${state.settings.academicYear} • Term: ${state.settings.currentTerm}</div>
+        </div>
+        <table><thead><tr><th>Adm No</th><th>Name</th><th>Class</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>
+      `;
+      printOverlay.classList.add('open');
+    });
+
+    printPaymentsBtn.addEventListener('click', () => {
+      const rows = state.collections.Payments.map(p =>
+        `<tr><td>${p['Receipt Number']}</td><td>${p['Admission Number']}</td><td>${p['Student Name']}</td><td>${p['Payment Category']}</td><td>${fmt(p['Total Debit'] ?? p['Previous Balance'])}</td><td>${fmt(p['Amount Paid'])}</td><td>${fmt(p['Remaining Balance'])}</td></tr>`
+      ).join('');
+      printContent.innerHTML = `
+        <div class="receipt-head">
+          <h2 style="margin:0;">${state.settings.schoolName} — Payments Report</h2>
+          <div style="font-size:12px; color:#64748b;">Year: ${state.settings.academicYear} • Term: ${state.settings.currentTerm}</div>
+        </div>
+        <table><thead><tr><th>Receipt</th><th>Adm No</th><th>Name</th><th>Category</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>
+      `;
+      printOverlay.classList.add('open');
+    });
+
+    saveSettingsBtn.addEventListener('click', () => {
+      state.settings = {
+        ...state.settings,
+        schoolName: schoolName.value.trim(),
+        schoolEmail: schoolEmail.value.trim(),
+        spreadsheetId: cleanId(spreadsheetId.value),
+        scriptUrl: scriptUrl.value.trim(),
+        academicYear: academicYear.value.trim(),
+        currentTerm: currentTerm.value.trim()
+      };
+      saveState(); render();
+      showStatus('Settings saved locally.', true);
+    });
+
+    async function callScript(action, payload = {}) {
+      const url = state.settings.scriptUrl.trim();
+      const id = cleanId(state.settings.spreadsheetId);
+      if (!url) throw new Error('Enter Apps Script Web App URL (/exec).');
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, spreadsheetId: id, payload })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    testConnBtn.addEventListener('click', async () => {
+      try {
+        const out = await callScript('ping');
+        showStatus('Connection successful: ' + (out.spreadsheetName || 'Sheet linked'), true);
+      } catch (e) { showStatus(e.message, false); }
+    });
+
+    syncNowBtn.addEventListener('click', async () => {
+      try {
+        const out = await callScript('sync', { collections: state.collections });
+        showStatus(out.message || 'Database synchronized successfully.', true);
+      } catch (e) { showStatus(e.message, false); }
+    });
+
+    exportCsvBtn.addEventListener('click', () => {
+      const rows = [['Type', 'ID', 'Name', 'Debit', 'Credit', 'Balance']];
+      state.collections.Students.forEach(s => rows.push(['Student', s['Admission Number'], s['Student Full Name'], s['Total Debit'], s['Total Credit'], s['Outstanding Balance']]));
+      state.collections.Payments.forEach(p => rows.push(['Payment', p['Receipt Number'], p['Student Name'] || p['Admission Number'], p['Total Debit'] ?? p['Previous Balance'], p['Amount Paid'], p['Remaining Balance']]));
+      const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'season-school-backup.csv';
+      a.click();
+    });
+
+    render();
+  </script>
+</body>
+</html>
